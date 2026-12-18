@@ -531,15 +531,14 @@ impl App {
         } else {
             0.0
         };
-        if let Some(col) = table::header(
-            ui,
-            &self.palette,
-            &cols,
-            self.sort,
-            self.sort_desc,
-            cpu_pct,
-            mem_pct,
-        ) {
+        let totals = table::Totals {
+            cpu: cpu_pct,
+            mem: mem_pct,
+            disk: self.snapshot.system.disk_active,
+        };
+        if let Some(col) =
+            table::header(ui, &self.palette, &cols, self.sort, self.sort_desc, totals)
+        {
             if self.sort == col {
                 self.sort_desc = !self.sort_desc;
             } else {

@@ -107,7 +107,7 @@ impl Col {
             Col::Status => 92.0,
             Col::Cpu => 64.0,
             Col::Memory => 92.0,
-            Col::Disk => 82.0,
+            Col::Disk => 90.0,
             Col::Network => 82.0,
             Col::Gpu => 58.0,
             Col::User => 128.0,
@@ -632,6 +632,14 @@ fn status_rank(s: ProcStatus) -> u8 {
     }
 }
 
+/// Общая загрузка ресурсов машины — выводится в заголовках столбцов.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Totals {
+    pub cpu: f32,
+    pub mem: f32,
+    pub disk: f32,
+}
+
 /// Отрисовка заголовка. Возвращает столбец, по которому кликнули.
 pub fn header(
     ui: &mut Ui,
@@ -639,8 +647,7 @@ pub fn header(
     cols: &[(Col, f32)],
     sort: Col,
     desc: bool,
-    cpu_pct: f32,
-    mem_pct: f32,
+    totals: Totals,
 ) -> Option<Col> {
     let width = cols.iter().map(|(_, w)| *w).sum::<f32>() + 8.0;
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, theme::header_h()), Sense::hover());
@@ -679,8 +686,9 @@ pub fn header(
             palette.text
         };
         let total = match col {
-            Col::Cpu => Some(fmt_percent(cpu_pct)),
-            Col::Memory => Some(fmt_percent(mem_pct)),
+            Col::Cpu => Some(fmt_percent(totals.cpu)),
+            Col::Memory => Some(fmt_percent(totals.mem)),
+            Col::Disk => Some(fmt_percent(totals.disk)),
             _ => None,
         };
         match total {

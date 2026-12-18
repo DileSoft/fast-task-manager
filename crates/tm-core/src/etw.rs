@@ -6,8 +6,11 @@
 //!     26/27 (TCP v6), 42/43 (UDP v4), 58/59 (UDP v6). PID лежит в первых
 //!     4 байтах payload, размер — в следующих 4.
 //!   * Microsoft-Windows-Kernel-Disk — события 10/11 (read/write).
-//!     Размер передачи — по смещению 8, IssuingThreadId — по смещению 40;
-//!     PID получаем через карту потоков из снимка NtQuerySystemInformation.
+//!     Размер передачи — по смещению 8, IssuingThreadId — в конце записи
+//!     `DiskIo_TypeGroup1`: x64 — смещение 48 (после DiskNumber, IrpFlags,
+//!     TransferSize, Reserved, ByteOffset, FileObject, Irp, HighResResponseTime),
+//!     x86 — 40. PID получаем через карту потоков из снимка
+//!     NtQuerySystemInformation.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -175,12 +178,21 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
         if transfer == 0 || transfer > 64 * 1024 * 1024 {
             return;
         }
-        let thread_id = if len >= 44 {
+        // IssuingThreadId — последнее поле DiskIo_TypeGroup1; его смещение
+        // зависит от разрядности указателей. Раньше читали смещение 40, где
+        // лежит HighResResponseTime, и получали случайный TID → диск
+        // приписывался чужим процессам.
+        let thread_offset: usize = if cfg!(target_pointer_width = "64") {
+            48
+        } else {
+            40
+        };
+        let thread_id = if len >= thread_offset + 4 {
             Some(u32::from_le_bytes([
-                *payload.add(40),
-                *payload.add(41),
-                *payload.add(42),
-                *payload.add(43),
+                *payload.add(thread_offset),
+                *payload.add(thread_offset + 1),
+                *payload.add(thread_offset + 2),
+                *payload.add(thread_offset + 3),
             ]))
         } else {
             None

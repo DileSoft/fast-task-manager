@@ -441,8 +441,12 @@ impl Collector {
             disk_write_bps = c.q.value(c.disk_write).unwrap_or(0.0).max(0.0);
             disk_latency_ms = c.q.value(c.disk_latency).unwrap_or(0.0).max(0.0) * 1000.0;
 
+            // Внимание: `PhysicalDisk(*)` включает агрегат `_Total` — его
+            // обязательно отбрасываем, иначе он перезаписывает «Диск 0».
             for (name, value) in c.q.array(c.disk_idle_arr) {
-                let (number, volumes) = parse_disk_instance(&name);
+                let Some((number, volumes)) = parse_disk_instance(&name) else {
+                    continue;
+                };
                 let entry = disk_map
                     .entry(number)
                     .or_insert((String::new(), 0.0, 0.0, 0.0, 0.0));
@@ -452,15 +456,21 @@ impl Collector {
                 entry.1 = (100.0 - value as f32).clamp(0.0, 100.0);
             }
             for (name, value) in c.q.array(c.disk_read_arr) {
-                let (number, _) = parse_disk_instance(&name);
+                let Some((number, _)) = parse_disk_instance(&name) else {
+                    continue;
+                };
                 disk_map.entry(number).or_default().2 = value.max(0.0);
             }
             for (name, value) in c.q.array(c.disk_write_arr) {
-                let (number, _) = parse_disk_instance(&name);
+                let Some((number, _)) = parse_disk_instance(&name) else {
+                    continue;
+                };
                 disk_map.entry(number).or_default().3 = value.max(0.0);
             }
             for (name, value) in c.q.array(c.disk_latency_arr) {
-                let (number, _) = parse_disk_instance(&name);
+                let Some((number, _)) = parse_disk_instance(&name) else {
+                    continue;
+                };
                 disk_map.entry(number).or_default().4 = value.max(0.0) * 1000.0;
             }
 
@@ -931,14 +941,12 @@ fn is_virtual_adapter(description: &str) -> bool {
 }
 
 /// Имя экземпляра PDH вида «0 C: D:» → (номер диска, тома).
-fn parse_disk_instance(instance: &str) -> (u32, String) {
+/// Агрегат `_Total` и прочие нечисловые экземпляры не относятся к диску.
+fn parse_disk_instance(instance: &str) -> Option<(u32, String)> {
     let mut parts = instance.splitn(2, ' ');
-    let number = parts
-        .next()
-        .and_then(|s| s.trim().parse::<u32>().ok())
-        .unwrap_or(0);
+    let number = parts.next()?.trim().parse::<u32>().ok()?;
     let volumes = parts.next().unwrap_or("").trim().to_string();
-    (number, volumes)
+    Some((number, volumes))
 }
 
 fn volumes_capacity(volumes: &str) -> (u64, u64) {
